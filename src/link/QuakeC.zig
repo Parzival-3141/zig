@@ -360,7 +360,7 @@ fn writeDatFile(self: *QuakeC, arena: Allocator) !void {
     var statements: std.ArrayList(qcvm.Statement) = try .initCapacity(arena, 1 + self.statements.items.len);
     var functions: std.ArrayList(qcvm.Function) = try .initCapacity(arena, 1 + self.funcs.count());
     var globaldefs: std.ArrayList(qcvm.Def) = try .initCapacity(arena, 1 + num_globals);
-    var fielddefs: std.ArrayList(qcvm.Def) = try .initCapacity(arena, 1); // @Todo
+    var fielddefs: std.ArrayList(qcvm.Def) = try .initCapacity(arena, 1); // @Todo entity field defs
     var strings: std.ArrayList(u8) = try .initCapacity(arena, 1); // @Todo use StringTable instead?
     var globals: std.ArrayList(f32) = try .initCapacity(arena, qcvm.SpecialRegisterOffset.reserved_len + num_globals); // not to be confused with self.globals!
 
@@ -469,7 +469,7 @@ fn writeDatFile(self: *QuakeC, arena: Allocator) !void {
         functions.appendAssumeCapacity(.{
             .first_statement = 0, // filled during statements emit below
             .frame_start = if (my_locals.len > 0) allocated_globals.get(.{ .local = func_data.locals_off }).? else 0,
-            .frame_size = @intCast(my_locals.len), // @Incomplete handle parameters
+            .frame_size = @intCast(my_locals.len), // includes the parameter slots
             .profile = 0,
             .s_name = idx: {
                 const str_idx: u32 = @intCast(strings.items.len);
@@ -511,17 +511,17 @@ fn writeDatFile(self: *QuakeC, arena: Allocator) !void {
         for (my_stmts, 0..) |stmt, i| {
             var result: qcvm.Statement = .{ .op = stmt.op, .args = undefined };
             for (stmt.args, &result.args) |mir_arg, *res_arg| {
-                switch (mir_arg) {
-                    .void => res_arg.* = 0,
+                res_arg.* = switch (mir_arg) {
+                    .void => 0,
                     // @Todo handle int out-of-range errors
-                    .jump_to_stmt => |index| res_arg.* = @intCast(@as(i64, index) - @as(i64, @intCast(i))), // index & i are function local, no need to apply offsets
+                    .jump_to_stmt => |index| @intCast(@as(i64, index) - @as(i64, @intCast(i))), // index & i are function local, no need to apply offsets
                     // lookup allocated global offset
-                    .local => |index| res_arg.* = @intCast(allocated_globals.get(.{ .local = func_data.locals_off + index }).?),
-                    .immediate => |imm| res_arg.* = @intCast(allocated_globals.get(.{ .immediate = imm }).?),
-                    .global => |global| res_arg.* = @intCast(allocated_globals.get(.{ .global = global }).?),
-                    .func => |func_nav| res_arg.* = @intCast(allocated_globals.get(.{ .func = func_nav }).?),
-                    .special => |offset| res_arg.* = @intCast(@backingInt(offset)),
-                }
+                    .local => |index| @intCast(allocated_globals.get(.{ .local = func_data.locals_off + index }).?),
+                    .immediate => |imm| @intCast(allocated_globals.get(.{ .immediate = imm }).?),
+                    .global => |global| @intCast(allocated_globals.get(.{ .global = global }).?),
+                    .func => |func_nav| @intCast(allocated_globals.get(.{ .func = func_nav }).?),
+                    .special => |offset| @intCast(@backingInt(offset)),
+                };
             }
             statements.appendAssumeCapacity(result);
         }
