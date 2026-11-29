@@ -184,6 +184,13 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
             .dbg_stmt, .dbg_empty_stmt => {}, // ignored, quakec doesn't support debug info
             .dbg_var_ptr, .dbg_var_val, .dbg_arg_inline => {}, // ignored, quakec doesn't support debug info
             // @Todo globaldefs functionally act as debug symbols. Generate them for .dbg_* locals? Or for Debug & ReleaseSafe modes?
+            .trap, .breakpoint => {
+                // QuakeC has no trap statement, so emit an invalid one instead
+                const OpcodeInt = @typeInfo(Mir.Opcode).@"enum".tag_type;
+                try cg.statements.append(zcu.gpa, .{
+                    .op = @fromBackingInt(std.math.maxInt(OpcodeInt)),
+                });
+            },
             .store, .store_safe => {
                 // I'm assuming that air instruction arguments that use/reference the "result" of previous instructions need to be dereferenced, implying that I need to track those results in CodeGen so they can be used later. That explains the hashmaps and "resolveInst" funcs used in other backends.
 
