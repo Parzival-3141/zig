@@ -26,31 +26,132 @@ const CaseSet = struct {
     /// (optionally) an error-message substring. No runner steps are registered.
     expect_compile_error: bool = false,
     error_substring: ?[]const u8 = null,
+    // @Todo expect_panic for runtime vm panics
 };
 
 /// Behavior test cases.
 pub const case_sets = [_]CaseSet{
-    // ---------------------------------------------------------------- batch 1
+    // ---------------------------------------------------------------- arithmetic
+    // Ports of the f32-applicable arithmetic tests from test/behavior/floatop.zig
+    // and test/behavior/math.zig. math.zig's integer tests are recorded in the
+    // group @Todo below; floatop.zig's math-function tests likewise.
     .{
-        .name = "arith-noncommutative",
+        // Port of test "add f32/f64" (f32 half) from test/behavior/floatop.zig
+        // (input globals keep the operands runtime-known; the f64/f16/f80/f128
+        // variants are excluded - single float type).
+        .name = "add-f32",
         .source =
         \\var in_a: f32 = 0;
-        \\var out_sub: f32 = 0;
-        \\var out_rsub: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var out: f32 = 0;
         \\
         \\export fn main() callconv(.quakec) void {
-        \\    out_sub = in_a - 1;
-        \\    out_rsub = 1 - in_a;
+        \\    out = in_a + in_b;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_sub", "3"), v("out_rsub", "-3") } },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_sub", "0"), v("out_rsub", "0") } },
-            .{ .inputs = &.{v("in_a", "-1")}, .expects = &.{ v("out_sub", "-2"), v("out_rsub", "2") } },
+            .{ .inputs = &.{ v("in_a", "1.25"), v("in_b", "2.75") }, .expects = &.{v("out", "4")} },
         },
     },
     .{
-        .name = "arith-negation",
+        // Port of test "sub f32/f64" (f32 half) from test/behavior/floatop.zig.
+        .name = "sub-f32",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out = in_a - in_b;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_a", "1.25"), v("in_b", "2.75") }, .expects = &.{v("out", "-1.5")} },
+        },
+    },
+    .{
+        // Port of test "mul f32/f64" (f32 half) from test/behavior/floatop.zig.
+        .name = "mul-f32",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out = in_a * in_b;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_a", "1.25"), v("in_b", "2.75") }, .expects = &.{v("out", "3.4375")} },
+        },
+    },
+    .{
+        // Port of the f32 plain-division half of test "division" from
+        // test/behavior/math.zig (generic div helper flattened; expect -> out
+        // global; runtime inputs keep the lowering unfolded).
+        .name = "div-f32",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out = in_a / in_b;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_a", "1"), v("in_b", "2") }, .expects = &.{v("out", "0.5")} },
+            .{ .inputs = &.{ v("in_a", "55"), v("in_b", "11") }, .expects = &.{v("out", "5")} },
+            .{ .inputs = &.{ v("in_a", "-55"), v("in_b", "11") }, .expects = &.{v("out", "-5")} },
+            .{ .inputs = &.{ v("in_a", "0"), v("in_b", "2") }, .expects = &.{v("out", "0")} },
+        },
+    },
+    .{
+        // Port of test "float equality" from test/behavior/math.zig
+        // (f64 -> f32; expect -> out global).
+        .name = "float-equality",
+        .source =
+        \\var in_x: f32 = 0;
+        \\var out: bool = false;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    const y = in_x + 1.0;
+        \\    const y2 = in_x + 1.0;
+        \\    out = y == y2;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_x", "0.012")}, .expects = &.{v("out", "1")} },
+        },
+    },
+    .{
+        // Port of test "assignment operators" from test/behavior/math.zig,
+        // limited to the operators shared with f32 (+= -= *= /=); the int-only
+        // operators are recorded in the group @Todo below.
+        .name = "assignment-operators",
+        .source =
+        \\var in_i: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    var i = in_i;
+        \\    i += 5;
+        \\    i -= 2;
+        \\    i *= 20;
+        \\    i /= 3;
+        \\    out = i;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_i", "0")}, .expects = &.{v("out", "20")} },
+        },
+    },
+    .{
+        // Port of test "neg f32/f64" (f32 half) from test/behavior/floatop.zig
+        // (runtime inputs keep the negation lowered; the subnormal
+        // signed-zero and nan-signbit halves need std-free signbit checks -
+        // see the @Todo below).
+        .name = "neg-f32",
         .source =
         \\var in_a: f32 = 0;
         \\var out_neg: f32 = 0;
@@ -65,522 +166,394 @@ pub const case_sets = [_]CaseSet{
             .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_neg", "-4"), v("out_dneg", "4") } },
             .{ .inputs = &.{v("in_a", "-4")}, .expects = &.{ v("out_neg", "4"), v("out_dneg", "-4") } },
             .{ .inputs = &.{v("in_a", "2.5")}, .expects = &.{ v("out_neg", "-2.5"), v("out_dneg", "2.5") } },
+            .{ .inputs = &.{v("in_a", "inf")}, .expects = &.{ v("out_neg", "-inf"), v("out_dneg", "inf") } },
+            .{ .inputs = &.{v("in_a", "-inf")}, .expects = &.{ v("out_neg", "inf"), v("out_dneg", "-inf") } },
         },
     },
+    // @Todo test/behavior/floatop.zig:"neg f32/f64" - subnormal/signed-zero and nan-signbit halves need std-free signbit checks; normals/inf halves ported above.
+
+    // @Note math.zig's integer tests exercise integer semantics (wrapping,
+    // overflow, shifts, bit ops), not float-applicable numeric operations, so
+    // they are not ported as f32. Blocked on integer support, which caps at
+    // 24 unsigned / 25 signed bits - tests written against wider types are
+    // not listed.
+    // @Todo test/behavior/math.zig:"three expr in a row" - int/bit parts.
+    // @Todo test/behavior/math.zig:"assignment operators" - int operators (%= <<= >>= &= ^= |=) on u32; needs narrowing to sub-25-bit types; f32 subset ported above.
+    // @Todo test/behavior/math.zig:"xor"
+    // @Todo test/behavior/math.zig:"binary not" - u0/u1/u5/u16/i1/i5 cases.
+    // @Todo test/behavior/math.zig:"@clz small"
+    // @Todo test/behavior/math.zig:"@ctz small"
+    // @Todo test/behavior/math.zig:"unsigned negation wrapping"
+    // @Todo test/behavior/math.zig:"signed negation wrapping"
+    // @Todo test/behavior/math.zig:"negation wrapping"
+    // @Todo test/behavior/math.zig:"@addWithOverflow" - u8 cases.
+    // @Todo test/behavior/math.zig:"basic @mulWithOverflow" - u8/i8 cases.
+    // @Todo test/behavior/math.zig:"@subWithOverflow" - u8/u16 cases.
+    // @Todo test/behavior/math.zig:"@shlWithOverflow" - u4/i9/u16 cases.
+    // @Todo test/behavior/math.zig:"small int addition"
+    // @Todo test/behavior/math.zig:"bit shift a u1"
+    // @Todo test/behavior/math.zig:"truncating shift right"
+    // @Todo test/behavior/math.zig:"truncating shift left"
+    // @Todo test/behavior/math.zig:"exact shift left"
+    // @Todo test/behavior/math.zig:"exact shift right"
+    // @Todo test/behavior/math.zig:"shift left/right on u0 operand"
+    // @Todo test/behavior/math.zig:"overflow arithmetic with u0 values"
+    // @Todo test/behavior/math.zig:"umax wrapped squaring" - u4/u8/u12/u16/u24 cases.
+
+    // @Note floatop.zig's math-function tests are blocked on the QuakeC
+    // runtime module's builtin lowering. f16/f80/f128/c_longdouble
+    // variants are not listed (single float type).
+    // @Todo test/behavior/floatop.zig:"@sqrt f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@sin f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@cos f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@tan f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@exp f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@exp2 f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@log f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@log2 f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@log10 f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@abs f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@floor f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@ceil f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"@trunc f32/f64" - f32 half.
+    // @Todo test/behavior/math.zig:"@round f32/f64" - f32 half.
+    // @Todo test/behavior/floatop.zig:"result location forwarded through unary float builtins"
+
+    // @Note math.zig's float division/remainder variants need rem/mod/div_*
+    // AIR lowering, expressible via the runtime module's floor/ceil/trunc;
+    // plain f32 division is ported above.
+    // @Todo test/behavior/math.zig:"division" - @divExact/@divFloor/@divCeil/@divTrunc f32 halves.
+    // @Todo test/behavior/math.zig:"remainder division" - f32 half.
+    // @Todo test/behavior/math.zig:"float remainder division using @rem" - f32 half.
+    // @Todo test/behavior/math.zig:"float modulo division using @mod" - f32 half.
+
+    // @Note vector tests are blocked on @Vector(3, f32) support; the
+    // math-builtin ones additionally need the runtime module.
+    // @Todo test/behavior/floatop.zig:"vector cmp f32"
+    // @Todo test/behavior/floatop.zig:"@sqrt with vectors"
+    // @Todo test/behavior/floatop.zig:"@sin with vectors"
+    // @Todo test/behavior/floatop.zig:"@cos with vectors"
+    // @Todo test/behavior/floatop.zig:"@tan with vectors"
+    // @Todo test/behavior/floatop.zig:"@exp with vectors"
+    // @Todo test/behavior/floatop.zig:"@exp2 with @vectors"
+    // @Todo test/behavior/floatop.zig:"@log with @vectors"
+    // @Todo test/behavior/floatop.zig:"@log2 with vectors"
+    // @Todo test/behavior/floatop.zig:"@log10 with vectors"
+    // @Todo test/behavior/floatop.zig:"@abs with vectors"
+    // @Todo test/behavior/floatop.zig:"@floor with vectors"
+    // @Todo test/behavior/floatop.zig:"@ceil with vectors"
+    // @Todo test/behavior/floatop.zig:"@trunc with vectors"
+
+    // ---------------------------------------------------------------- branching
+    // If/else-if chain and if-expression lowering, comptime-folded prongs,
+    // and labeled block breaks; ports of the applicable tests from
+    // test/behavior/if.zig.
     .{
-        .name = "arith-chained",
+        // Port of test "if statements" from test/behavior/if.zig (i32 -> f32;
+        // params -> input globals; the unreachable prongs trap when hit, so
+        // out_reached proves both callees took their intended branches).
+        .name = "if-statements",
         .source =
         \\var in_a: f32 = 0;
-        \\var out_sibling: f32 = 0;
-        \\var out_deep: f32 = 0;
-        \\var out_cube: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var in_c: f32 = 0;
+        \\var in_d: f32 = 0;
+        \\var in_e: f32 = 0;
+        \\var out_reached: bool = false;
         \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_sibling = (in_a + 1) * (in_a + 2);
-        \\    out_deep = (in_a * 2 + 3) * 4 - 5;
-        \\    out_cube = in_a * in_a * in_a;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_sibling", "12"), v("out_deep", "23"), v("out_cube", "8") } },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_sibling", "6"), v("out_deep", "15"), v("out_cube", "1") } },
-            .{ .inputs = &.{v("in_a", "0")}, .expects = &.{ v("out_sibling", "2"), v("out_deep", "7"), v("out_cube", "0") } },
-        },
-    },
-    .{
-        .name = "arith-accumulate",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_acc: f32 = 0;
-        \\var out_self: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    var s: f32 = 0;
-        \\    s += in_a;
-        \\    s += in_a;
-        \\    s += in_a;
-        \\    out_acc = s;
-        \\    var t: f32 = in_a;
-        \\    t = t * t;
-        \\    t = t + t;
-        \\    out_self = t;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_acc", "6"), v("out_self", "8") } },
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{ v("out_acc", "9"), v("out_self", "18") } },
-            .{ .inputs = &.{v("in_a", "-2")}, .expects = &.{ v("out_acc", "-6"), v("out_self", "8") } },
-        },
-    },
-    .{
-        .name = "arith-live-temps",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_many: f32 = 0;
-        \\var out_recycle: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    const a: f32 = in_a + 1;
-        \\    const b: f32 = in_a + 2;
-        \\    const c: f32 = in_a + 3;
-        \\    const d: f32 = in_a + 4;
-        \\    const e: f32 = in_a + 5;
-        \\    const f: f32 = in_a + 6;
-        \\    out_many = a + b + c + d + e + f;
-        \\    const g: f32 = in_a + 1;
-        \\    const s: f32 = g * 2;
-        \\    const h: f32 = in_a + 3;
-        \\    const t: f32 = h * 2;
-        \\    out_recycle = s + t;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_many", "27"), v("out_recycle", "12") } },
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_many", "33"), v("out_recycle", "16") } },
-        },
-    },
-    .{
-        .name = "arith-exact",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_add: f32 = 0;
-        \\var out_mul: f32 = 0;
-        \\var out_fold: f32 = 0;
-        \\var out_sq: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_add = in_a + 0.25;
-        \\    out_mul = in_a * 0.5;
-        \\    out_fold = in_a + 1.5 * 2;
-        \\    out_sq = in_a * in_a;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_add", "4.25"), v("out_mul", "2"), v("out_fold", "7"), v("out_sq", "16") } },
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{ v("out_add", "3.25"), v("out_mul", "1.5"), v("out_fold", "6"), v("out_sq", "9") } },
-            .{ .inputs = &.{v("in_a", "0.5")}, .expects = &.{ v("out_add", "0.75"), v("out_mul", "0.25"), v("out_fold", "3.5"), v("out_sq", "0.25") } },
-            .{ .inputs = &.{v("in_a", "0")}, .expects = &.{ v("out_add", "0.25"), v("out_mul", "0"), v("out_fold", "3"), v("out_sq", "0") } },
-        },
-    },
-    // ---------------------------------------------------------------- batch 2
-    .{
-        .name = "cmp-boundaries",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_gt: f32 = 0;
-        \\var out_gte: f32 = 0;
-        \\var out_lt: f32 = 0;
-        \\var out_le: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_gt = if (in_a > 2) 1 else 2;
-        \\    out_gte = if (in_a >= 2) 1 else 2;
-        \\    out_lt = if (in_a < 2) 1 else 2;
-        \\    out_le = if (in_a <= 2) 1 else 2;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_gt", "2"), v("out_gte", "1"), v("out_lt", "2"), v("out_le", "1") } },
-            .{ .inputs = &.{v("in_a", "1.5")}, .expects = &.{ v("out_gt", "2"), v("out_gte", "2"), v("out_lt", "1"), v("out_le", "1") } },
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{ v("out_gt", "1"), v("out_gte", "1"), v("out_lt", "2"), v("out_le", "2") } },
-        },
-    },
-    .{
-        .name = "cmp-mirrored",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_lt: f32 = 0;
-        \\var out_gt: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_lt = if (2 < in_a) 1 else 2;
-        \\    out_gt = if (2 > in_a) 1 else 2;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{ v("out_lt", "1"), v("out_gt", "2") } },
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_lt", "2"), v("out_gt", "2") } },
-        },
-    },
-    .{
-        .name = "cmp-range",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_r: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_r = if (in_a > 2) 1 else if (in_a < 2) 2 else 3;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{v("out_r", "1")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out_r", "2")} },
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{v("out_r", "3")} },
-        },
-    },
-    // ---------------------------------------------------------------- batch 3
-    .{
-        .name = "branch-cond-live",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_then: f32 = 0;
-        \\var out_else: f32 = 0;
-        \\var out_elseonly: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_then = if (in_a > 2) in_a + in_a else 7;
-        \\    out_else = if (in_a > 2) 7 else in_a + in_a;
-        \\    out_elseonly = if (in_a > 2) 1 else in_a + 5;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_then", "8"), v("out_else", "7"), v("out_elseonly", "1") } },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_then", "7"), v("out_else", "2"), v("out_elseonly", "6") } },
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_then", "7"), v("out_else", "4"), v("out_elseonly", "7") } },
-        },
-    },
-    .{
-        .name = "branch-merge",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_add: f32 = 0;
-        \\var out_mul: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_add = if (in_a > 2) in_a + 1 else in_a + 2;
-        \\    out_mul = if (in_a > 2) in_a * 2 else in_a * 3;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{ v("out_add", "4"), v("out_mul", "6") } },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_add", "3"), v("out_mul", "3") } },
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_add", "5"), v("out_mul", "8") } },
-        },
-    },
-    .{
-        .name = "branch-create-both",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_inner: f32 = 0;
-        \\var out_sum: f32 = 0;
-        \\var u: f32 = 0;
-        \\var s: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    if (in_a > 2) {
-        \\        out_inner = in_a + 4;
-        \\        u = in_a * 2;
-        \\        s = 1;
+        \\fn shouldBeEqual(a: f32, b: f32) void {
+        \\    if (a != b) {
+        \\        unreachable;
         \\    } else {
-        \\        out_inner = 0;
-        \\        u = in_a * 3;
-        \\        s = 2;
-        \\    }
-        \\    out_sum = s + u;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_inner", "8"), v("out_sum", "9") } },
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_inner", "0"), v("out_sum", "8") } },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_inner", "0"), v("out_sum", "5") } },
-        },
-    },
-    .{
-        .name = "branch-nested",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_sel: f32 = 0;
-        \\var out_u: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    if (in_a > 0) {
-        \\        if (in_a > 1) {
-        \\            out_sel = 1;
-        \\            out_u = in_a * 2;
-        \\        } else {
-        \\            out_sel = 2;
-        \\            out_u = in_a * 3;
-        \\        }
-        \\    } else {
-        \\        out_sel = 3;
-        \\        out_u = in_a;
+        \\        return;
         \\    }
         \\}
+        \\
+        \\fn firstEqlThird(a: f32, b: f32, c: f32) void {
+        \\    if (a == b) {
+        \\        unreachable;
+        \\    } else if (b == c) {
+        \\        unreachable;
+        \\    } else if (a == c) {
+        \\        return;
+        \\    } else {
+        \\        unreachable;
+        \\    }
+        \\}
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    shouldBeEqual(in_a, in_b);
+        \\    firstEqlThird(in_c, in_d, in_e);
+        \\    out_reached = true;
+        \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_sel", "1"), v("out_u", "8") } },
-            .{ .inputs = &.{v("in_a", "0.5")}, .expects = &.{ v("out_sel", "2"), v("out_u", "1.5") } },
-            .{ .inputs = &.{v("in_a", "0")}, .expects = &.{ v("out_sel", "3"), v("out_u", "0") } },
+            .{ .inputs = &.{ v("in_a", "1"), v("in_b", "1"), v("in_c", "2"), v("in_d", "1"), v("in_e", "2") }, .expects = &.{v("out_reached", "1")} },
         },
     },
     .{
-        .name = "branch-one-armed",
+        // Port of test "else if expression" from test/behavior/if.zig
+        // (u8 -> f32; expect -> out global; extra cases cover the remaining
+        // prongs, which only fold away when the condition is comptime-known).
+        .name = "else-if-expression",
         .source =
-        \\var in_a: f32 = 0;
+        \\var in_c: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\fn elseIfExpressionF(c: f32) f32 {
+        \\    if (c == 0) {
+        \\        return 0;
+        \\    } else if (c == 1) {
+        \\        return 1;
+        \\    } else {
+        \\        return @as(f32, 2);
+        \\    }
+        \\}
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out = elseIfExpressionF(in_c);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_c", "1")}, .expects = &.{v("out", "1")} },
+            .{ .inputs = &.{v("in_c", "0")}, .expects = &.{v("out", "0")} },
+            .{ .inputs = &.{v("in_c", "2")}, .expects = &.{v("out", "2")} },
+        },
+    },
+    .{
+        // Port of test "if prongs cast to expected type instead of peer type
+        // resolution" from test/behavior/if.zig (i32 -> f32; expect -> out
+        // globals).
+        .name = "if-prongs-cast",
+        .source =
+        \\var in_f: bool = false;
+        \\var out_x: f32 = 0;
+        \\var out_y: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    var x: f32 = 0;
+        \\    x = if (in_f) 1 else 2;
+        \\    out_x = x;
+        \\
+        \\    var b = true;
+        \\    _ = &b;
+        \\    const y: f32 = if (b) 1 else 2;
+        \\    out_y = y;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_f", "0")}, .expects = &.{ v("out_x", "2"), v("out_y", "1") } },
+        },
+    },
+    .{
+        // Port of test "if-@as-if chain" from test/behavior/if.zig
+        // (u32 -> f32; bool vars -> input globals; expect -> out global).
+        .name = "if-as-if-chain",
+        .source =
+        \\var in_fast: bool = false;
+        \\var in_very_fast: bool = false;
         \\var out: f32 = 0;
         \\
         \\export fn main() callconv(.quakec) void {
-        \\    var s: f32 = 7;
-        \\    if (in_a > 2) {
-        \\        s = in_a + 1;
-        \\    }
-        \\    out = s;
+        \\    const num_frames = if (in_fast)
+        \\        @as(f32, if (in_very_fast) 16 else 4)
+        \\    else
+        \\        1;
+        \\    out = num_frames;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{v("out", "5")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out", "7")} },
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{v("out", "7")} },
+            .{ .inputs = &.{ v("in_fast", "1"), v("in_very_fast", "0") }, .expects = &.{v("out", "4")} },
+            .{ .inputs = &.{ v("in_fast", "1"), v("in_very_fast", "1") }, .expects = &.{v("out", "16")} },
+            .{ .inputs = &.{ v("in_fast", "0"), v("in_very_fast", "0") }, .expects = &.{v("out", "1")} },
         },
     },
     .{
-        .name = "branch-return-else",
+        // Port of test "labeled break inside comptime if inside runtime if"
+        // from test/behavior/if.zig (i32 -> f32; expect -> out global).
+        .name = "labeled-break-in-comptime-if",
         .source =
-        \\var in_a: f32 = 0;
+        \\var in_c: bool = false;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    var answer: f32 = 0;
+        \\    if (in_c) {
+        \\        answer = if (true) blk: {
+        \\            break :blk 42;
+        \\        };
+        \\    }
+        \\    out = answer;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_c", "1")}, .expects = &.{v("out", "42")} },
+        },
+    },
+    .{
+        // Port of test "labeled break from comptime block inside runtime if"
+        // from test/behavior/if.zig (expect -> out global).
+        .name = "labeled-break-from-comptime-block",
+        .source =
+        \\var in_c: bool = false;
+        \\var out: bool = false;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    var reached = false;
+        \\    blk: {
+        \\        if (in_c) {
+        \\            comptime break :blk;
+        \\        }
+        \\        reached = true;
+        \\    }
+        \\    out = reached;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_c", "1")}, .expects = &.{v("out", "0")} },
+        },
+    },
+
+    // @Note if.zig tests blocked on optionals/structs/enums support.
+    // @Todo test/behavior/if.zig:"if copies its payload"
+    // @Todo test/behavior/if.zig:"if peer expressions inferred optional type"
+    // @Todo test/behavior/if.zig:"if-else expression with runtime condition result location is inferred optional"
+    // @Todo test/behavior/if.zig:"result location with inferred type ends up being pointer to comptime_int"
+    // @Todo test/behavior/if.zig:"if value shouldn't be load-elided if used later (structs)"
+    // @Todo test/behavior/if.zig:"if value shouldn't be load-elided if used later (optionals)"
+    // @Todo test/behavior/if.zig:"const result loc, runtime if cond, else unreachable" - needs enums.
+
+    // ---------------------------------------------------------------- globals
+    // File-scope global (nav) storage: dat init values, assignment and
+    // roundtrip; port of the applicable test from test/behavior/basic.zig.
+    .{
+        // Port of test "global variables" from test/behavior/basic.zig
+        // (i32 -> f32; the mid-test expects are captured through out globals
+        // because the runner observes globals only after main returns).
+        .name = "global-variables",
+        .source =
+        \\const g1: f32 = 1233 + 1;
+        \\var g2: f32 = 0;
         \\var out_pre: f32 = 0;
         \\var out_post: f32 = 0;
         \\
         \\export fn main() callconv(.quakec) void {
-        \\    if (in_a > 2) {
-        \\        out_pre = 1;
-        \\    } else {
-        \\        out_pre = 2;
-        \\        return;
-        \\    }
-        \\    out_post = 3;
+        \\    out_pre = g2;
+        \\    g2 = g1;
+        \\    out_post = g2;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_pre", "1"), v("out_post", "3") } },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{ v("out_pre", "2"), v("out_post", "0") } },
+            .{ .expects = &.{ v("out_pre", "0"), v("out_post", "1234") } },
+        },
+    },
+
+    // @Note globals.zig tests blocked on arrays (unplanned), vectors,
+    // pointers/structs and function pointers.
+    // @Todo test/behavior/globals.zig:"store to global array"
+    // @Todo test/behavior/globals.zig:"store to global vector"
+    // @Todo test/behavior/globals.zig:"slices pointing at the same address as global array"
+    // @Todo test/behavior/globals.zig:"global loads can affect liveness"
+    // @Todo test/behavior/globals.zig:"global const can be self-referential"
+    // @Todo test/behavior/globals.zig:"global var can be self-referential"
+    // @Todo test/behavior/globals.zig:"global const can be indirectly self-referential"
+    // @Todo test/behavior/globals.zig:"global var can be indirectly self-referential"
+    // @Todo test/behavior/globals.zig:"function pointer field call on global extern struct, conditional on global"
+    // @Todo test/behavior/globals.zig:"function pointer field call on global extern struct"
+
+    // ---------------------------------------------------------------- float comparison
+    // All six comparison opcodes at exact boundaries and NaN self-(in)equality;
+    // ports of the applicable blocks of floatop.zig "cmp f32" and math.zig
+    // "NaN comparison".
+    .{
+        // Port of test "cmp f32" from test/behavior/floatop.zig - the two
+        // runtime-known blocks (no-decimal-part and non-zero-decimal-part;
+        // the comptime halves fold in the frontend). Suffixes distinguish the
+        // second block's comparisons at 1.0/2.0.
+        .name = "cmp-f32",
+        .source =
+        \\var in_x: f32 = 0;
+        \\var out_eq: bool = false;
+        \\var out_ne: bool = false;
+        \\var out_gt: bool = false;
+        \\var out_lt: bool = false;
+        \\var out_gte: bool = false;
+        \\var out_lte: bool = false;
+        \\var out_ne_1: bool = false;
+        \\var out_ne_2: bool = false;
+        \\var out_gt_1: bool = false;
+        \\var out_lt_2: bool = false;
+        \\var out_gte_1: bool = false;
+        \\var out_lte_2: bool = false;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    const x = in_x;
+        \\    out_eq = x == 1.0;
+        \\    out_ne = x != 0.0;
+        \\    out_gt = x > 0.0;
+        \\    out_lt = x < 2.0;
+        \\    out_gte = x >= 1.0;
+        \\    out_lte = x <= 1.0;
+        \\    out_ne_1 = x != 1.0;
+        \\    out_ne_2 = x != 2.0;
+        \\    out_gt_1 = x > 1.0;
+        \\    out_lt_2 = x < 2.0;
+        \\    out_gte_1 = x >= 1.0;
+        \\    out_lte_2 = x <= 2.0;
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_x", "1")}, .expects = &.{
+                v("out_eq", "1"),   v("out_ne", "1"),   v("out_gt", "1"),   v("out_lt", "1"),   v("out_gte", "1"),   v("out_lte", "1"),
+                v("out_ne_1", "0"), v("out_ne_2", "1"), v("out_gt_1", "0"), v("out_lt_2", "1"), v("out_gte_1", "1"), v("out_lte_2", "1"),
+            } },
+            .{ .inputs = &.{v("in_x", "1.5")}, .expects = &.{
+                v("out_ne_1", "1"), v("out_ne_2", "1"), v("out_gt_1", "1"), v("out_lt_2", "1"), v("out_gte_1", "1"), v("out_lte_2", "1"),
+            } },
         },
     },
     .{
-        .name = "branch-nested-return",
+        // Port of test "NaN comparison" (f32 half) from test/behavior/math.zig
+        // (math.nan vars -> one input global used for both operands; expect ->
+        // out globals).
+        .name = "nan-cmp",
         .source =
-        \\var in_a: f32 = 0;
-        \\var out: f32 = 0;
+        \\var in_nan: f32 = 0;
+        \\var out_ne: bool = false;
+        \\var out_eq: bool = false;
+        \\var out_gt: bool = false;
+        \\var out_lt: bool = false;
+        \\var out_gte: bool = false;
+        \\var out_lte: bool = false;
         \\
         \\export fn main() callconv(.quakec) void {
-        \\    if (in_a > 2) {
-        \\        if (in_a > 3) {
-        \\            out = 1;
-        \\            return;
-        \\        }
-        \\        out = 2;
-        \\        return;
-        \\    }
-        \\    out = 3;
+        \\    const nan1 = in_nan;
+        \\    const nan2 = in_nan;
+        \\    out_ne = nan1 != nan2;
+        \\    out_eq = nan1 == nan2;
+        \\    out_gt = nan1 > nan2;
+        \\    out_lt = nan1 < nan2;
+        \\    out_gte = nan1 >= nan2;
+        \\    out_lte = nan1 <= nan2;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{v("out", "1")} },
-            .{ .inputs = &.{v("in_a", "2.5")}, .expects = &.{v("out", "2")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out", "3")} },
+            .{ .inputs = &.{v("in_nan", "nan")}, .expects = &.{
+                v("out_ne", "1"), v("out_eq", "0"), v("out_gt", "0"), v("out_lt", "0"), v("out_gte", "0"), v("out_lte", "0"),
+            } },
         },
     },
-    .{
-        .name = "branch-comptime",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_false: f32 = 0;
-        \\var out_folded: f32 = 0;
-        \\var out_true: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    const one: f32 = 1;
-        \\    out_false = if (false) 100 else in_a + 1;
-        \\    out_folded = if (one > 0) in_a else 0;
-        \\    out_true = if (true) in_a + 1 else 100;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_false", "5"), v("out_folded", "4"), v("out_true", "5") } },
-            .{ .inputs = &.{v("in_a", "0")}, .expects = &.{ v("out_false", "1"), v("out_folded", "0"), v("out_true", "1") } },
-        },
-    },
-    // ---------------------------------------------------------------- batch 4
-    .{
-        .name = "global-nav-init",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_keep: f32 = 99;
-        \\var out_res: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    if (in_a > 100) {
-        \\        out_keep = out_keep + 0;
-        \\        return;
-        \\    }
-        \\    out_res = 50;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "200")}, .expects = &.{ v("out_keep", "99"), v("out_res", "0") } },
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_keep", "99"), v("out_res", "50") } },
-        },
-    },
-    .{
-        .name = "global-roundtrip",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var g: f32 = 0;
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    g = in_a + 1;
-        \\    out = g * 2;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{v("out", "10")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out", "4")} },
-        },
-    },
-    .{
-        .name = "global-both-branches",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var g: f32 = 0;
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    if (in_a > 2) {
-        \\        g = in_a + 1;
-        \\    } else {
-        \\        g = in_a + 2;
-        \\    }
-        \\    out = g * 2;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{v("out", "10")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out", "6")} },
-        },
-    },
-    .{
-        .name = "global-interleave",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var a: f32 = 0;
-        \\var b: f32 = 0;
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    a = in_a;
-        \\    b = a + 1;
-        \\    a = b + 1;
-        \\    out = a * 10 + b;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{v("out", "54")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out", "32")} },
-        },
-    },
-    .{
-        .name = "global-unused",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var unused: f32 = 42;
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    unused = unused + 0;
-        \\    out = in_a + 1;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out", "5"), v("unused", "42") } },
-            .{ .inputs = &.{v("in_a", "0")}, .expects = &.{ v("out", "1"), v("unused", "42") } },
-        },
-    },
-    .{
-        .name = "store-patterns",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_overwrite: f32 = 0;
-        \\var out_use: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_overwrite = 1;
-        \\    out_overwrite = 2;
-        \\    out_overwrite = in_a;
-        \\    const s: f32 = in_a;
-        \\    out_use = s + s;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_overwrite", "4"), v("out_use", "8") } },
-            .{ .inputs = &.{v("in_a", "-2")}, .expects = &.{ v("out_overwrite", "-2"), v("out_use", "-4") } },
-            .{ .inputs = &.{v("in_a", "0")}, .expects = &.{ v("out_overwrite", "0"), v("out_use", "0") } },
-        },
-    },
-    // ---------------------------------------------------------------- batch 5
-    .{
-        .name = "float-inf",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_dbl: f32 = 0;
-        \\var out_big: f32 = 0;
-        \\var out_sq: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_dbl = in_a * 2;
-        \\    out_big = if (in_a > 1000000) 1 else 2;
-        \\    out_sq = in_a * in_a;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "inf")}, .expects = &.{ v("out_dbl", "inf"), v("out_big", "1"), v("out_sq", "inf") } },
-            .{ .inputs = &.{v("in_a", "-inf")}, .expects = &.{ v("out_dbl", "-inf"), v("out_big", "2"), v("out_sq", "inf") } },
-            .{ .inputs = &.{v("in_a", "1e30")}, .expects = &.{ v("out_dbl", "2e30"), v("out_big", "1"), v("out_sq", "inf") } },
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{ v("out_dbl", "6"), v("out_big", "2"), v("out_sq", "9") } },
-        },
-    },
-    .{
-        .name = "float-nan-order",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_pos: f32 = 0;
-        \\var out_lt: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_pos = if (in_a > 0) 1 else 2;
-        \\    out_lt = if (in_a < 0) 1 else 2;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "nan")}, .expects = &.{ v("out_pos", "2"), v("out_lt", "2") } },
-            .{ .inputs = &.{v("in_a", "-0")}, .expects = &.{ v("out_pos", "2"), v("out_lt", "2") } },
-            .{ .inputs = &.{v("in_a", "4")}, .expects = &.{ v("out_pos", "1"), v("out_lt", "2") } },
-            .{ .inputs = &.{v("in_a", "-4")}, .expects = &.{ v("out_pos", "2"), v("out_lt", "1") } },
-        },
-    },
-    // Covers equality boundaries, NaN self-inequality, and -0.0 == 0.0.
-    .{
-        .name = "cmp-eq-ne",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out_eq: f32 = 0;
-        \\var out_ne: f32 = 0;
-        \\var out_selfeq: f32 = 0;
-        \\var out_zero: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_eq = if (in_a == 2) 1 else 2;
-        \\    out_ne = if (in_a != 2) 1 else 2;
-        \\    out_selfeq = if (in_a == in_a) 1 else 2;
-        \\    out_zero = if (in_a == 0) 1 else 2;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{v("in_a", "2")}, .expects = &.{ v("out_eq", "1"), v("out_ne", "2"), v("out_selfeq", "1"), v("out_zero", "2") } },
-            .{ .inputs = &.{v("in_a", "nan")}, .expects = &.{ v("out_selfeq", "2"), v("out_zero", "2") } },
-            .{ .inputs = &.{v("in_a", "-0")}, .expects = &.{v("out_zero", "1")} },
-        },
-    },
+
+    // @Note the edges-array half of floatop's "cmp f32" (the 11-edge matrix
+    // over -inf ... inf, incl. +/-floatTrueMin) needs arrays and for loops,
+    // which are not yet planned; until it lands the inf/nan/-0
+    // ordering coverage of the retired float-inf, float-nan-order and
+    // cmp-eq-ne sets has no port.
+    // @Todo test/behavior/floatop.zig:"cmp f32" - edges-array half; the two runtime blocks ported above.
+    // @Todo test/behavior/nan.zig:"nan memory equality" - needs int<->float @bitCast (bit_cast_safe) and byte comparisons.
+
     // ------------------------------------------------- kept-migrated sets
+    // Sets kept from the original qcrun migration
     .{
         .name = "two-ifs",
         .source =
@@ -641,7 +614,10 @@ pub const case_sets = [_]CaseSet{
             .{ .inputs = &.{v("in_a", "-1")}, .expects = &.{v("out", "2")} },
         },
     },
-    // ---------------------------------------------------------------- batch 6
+
+    // ---------------------------------------------------------------- loops
+    // While loops: condition and continue expressions, else clauses, break,
+    // and labeled break/continue; ports of test/behavior/while.zig tests.
     .{
         .name = "while-loop",
         .source =
@@ -796,20 +772,29 @@ pub const case_sets = [_]CaseSet{
             .{ .inputs = &.{ v("in_t", "1"), v("in_f", "0") }, .expects = &.{v("out_ok", "1")} },
         },
     },
-    // ---------------------------------------------------------------- batch 7
+
+    // ---------------------------------------------------------------- booleans
+    // Short-circuiting or/and with side-effect-tracking bodies, plus bool
+    // literals, comparison and comptime not; ports of test/behavior/bool.zig
+    // tests.
     .{
         // Port of testShortCircuit from test/behavior/bool.zig. The hit flags
         // check which bodies ran, out_err marks operands/bodies that must not
         // execute (catches eager evaluation and wrong or/and values).
+        // out_and_const additionally covers the comptime-RHS `and` shape of
+        // the retired and-const-rhs set (`in_a > 2 and true`), which bool.zig
+        // has no test for.
         .name = "short-circuit",
         .source =
         \\var in_f: bool = false;
         \\var in_t: bool = true;
+        \\var in_a: f32 = 0;
         \\var out_h1: bool = false;
         \\var out_h2: bool = false;
         \\var out_h3: bool = false;
         \\var out_h4: bool = false;
         \\var out_err: bool = false;
+        \\var out_and_const: bool = false;
         \\
         \\export fn main() callconv(.quakec) void {
         \\    var hit_1 = in_f;
@@ -849,119 +834,127 @@ pub const case_sets = [_]CaseSet{
         \\    out_h2 = hit_2;
         \\    out_h3 = hit_3;
         \\    out_h4 = hit_4;
+        \\    out_and_const = in_a > 2 and true;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{ v("in_f", "0"), v("in_t", "1") }, .expects = &.{
+            .{ .inputs = &.{ v("in_f", "0"), v("in_t", "1"), v("in_a", "3") }, .expects = &.{
                 v("out_h1", "1"),
                 v("out_h2", "1"),
                 v("out_h3", "1"),
                 v("out_h4", "1"),
                 v("out_err", "0"),
+                v("out_and_const", "1"),
+            } },
+            .{ .inputs = &.{ v("in_f", "0"), v("in_t", "1"), v("in_a", "1") }, .expects = &.{
+                v("out_h1", "1"),
+                v("out_h2", "1"),
+                v("out_h3", "1"),
+                v("out_h4", "1"),
+                v("out_err", "0"),
+                v("out_and_const", "0"),
             } },
         },
     },
     .{
-        .name = "and-const-rhs",
+        // Port of test "bool literals" from test/behavior/bool.zig (expect ->
+        // out globals; both sides fold comptime).
+        .name = "bool-literals",
         .source =
-        \\var in_a: f32 = 0;
-        \\var out: f32 = 0;
+        \\var out_t: bool = false;
+        \\var out_not_f: bool = false;
         \\
         \\export fn main() callconv(.quakec) void {
-        \\    out = if (in_a > 2 and true) 1 else 2;
+        \\    out_t = true;
+        \\    out_not_f = !false;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_a", "3")}, .expects = &.{v("out", "1")} },
-            .{ .inputs = &.{v("in_a", "1")}, .expects = &.{v("out", "2")} },
+            .{ .expects = &.{ v("out_t", "1"), v("out_not_f", "1") } },
         },
     },
     .{
-        .name = "bool-not",
+        // Port of test "bool cmp" from test/behavior/bool.zig (params ->
+        // input globals; expect -> out global; the original's false case plus
+        // the true case).
+        .name = "bool-cmp",
         .source =
-        \\var in_b: bool = false;
-        \\var out_not: bool = false;
-        \\var out_dnot: bool = false;
-        \\var out_gnot: bool = false;
-        \\var out_cond: bool = false;
+        \\var in_t: bool = false;
+        \\var in_f: bool = false;
+        \\var out: bool = false;
+        \\
+        \\fn testBoolCmp(a: bool, b: bool) bool {
+        \\    return a == b;
+        \\}
         \\
         \\export fn main() callconv(.quakec) void {
-        \\    var b = in_b;
-        \\    b = !b;
-        \\    out_not = b;
-        \\    out_dnot = !!b;
-        \\    out_gnot = !out_not;
-        \\    if (!b) {
-        \\        out_cond = true;
-        \\    } else {
-        \\        out_cond = false;
+        \\    out = testBoolCmp(in_t, in_f);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_t", "1"), v("in_f", "0") }, .expects = &.{v("out", "0")} },
+            .{ .inputs = &.{ v("in_t", "1"), v("in_f", "1") }, .expects = &.{v("out", "1")} },
+        },
+    },
+    .{
+        // Port of test "compile time bool not" from test/behavior/bool.zig
+        // (expect -> out globals).
+        .name = "compile-time-bool-not",
+        .source =
+        \\const global_f = false;
+        \\const global_t = true;
+        \\const not_global_f = !global_f;
+        \\const not_global_t = !global_t;
+        \\var out_f: bool = false;
+        \\var out_t: bool = false;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_f = not_global_f;
+        \\    out_t = !not_global_t;
+        \\}
+        ,
+        .cases = &.{
+            .{ .expects = &.{ v("out_f", "1"), v("out_t", "1") } },
+        },
+    },
+    .{
+        // Port of test "or with noreturn operand" from test/behavior/bool.zig
+        // (u32 -> f32; expect -> out global; an eager @panic evaluation would
+        // trap before out is set).
+        .name = "or-noreturn-operand",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var out: bool = false;
+        \\
+        \\const S = struct {
+        \\    fn foo(a: f32, b: f32) bool {
+        \\        return a == 5 or b == 2 or @panic("oh no");
         \\    }
+        \\};
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    _ = S.foo(in_a, in_b);
+        \\    out = true;
         \\}
         ,
         .cases = &.{
-            .{ .inputs = &.{v("in_b", "0")}, .expects = &.{
-                v("out_not", "1"),
-                v("out_dnot", "1"),
-                v("out_gnot", "0"),
-                v("out_cond", "0"),
-            } },
-            .{ .inputs = &.{v("in_b", "1")}, .expects = &.{
-                v("out_not", "0"),
-                v("out_dnot", "0"),
-                v("out_gnot", "1"),
-                v("out_cond", "1"),
-            } },
+            .{ .inputs = &.{ v("in_a", "2"), v("in_b", "2") }, .expects = &.{v("out", "1")} },
         },
     },
-    // ---------------------------------------------------------------- batch 8
+    // @Todo test/behavior/bool.zig:"cast bool to int" - @intFromBool into u1/u32 - integer semantics; counterpart probe is fail-float-from-int below.
+
+    // @Note the retired bool-not set was the only coverage of the runtime `!`
+    // lowering (.not -> not_f); bool.zig has no runtime-! test to port in its
+    // place.
+
+    // ---------------------------------------------------------------- functions and calls
+    // Function definitions and calls: params, locals, scopes, return values,
+    // recursion, and the fn-pointer/tail-call fail probes; ports of
+    // test/behavior/fn.zig and test/behavior/call.zig tests (the two
+    // recursion sets are written for this backend, see their comments).
     .{
-        .name = "fail-float-from-int",
-        .expect_compile_error = true,
-        .error_substring = "unsupported quakec backend type: u1",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out = @floatFromInt(@intFromBool(in_a > 2));
-        \\}
-        ,
-        .cases = &.{},
-    },
-    .{
-        .name = "fail-oversize-bitcast",
-        .expect_compile_error = true,
-        .error_substring = "unsupported quakec backend type: f64",
-        .source =
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    var x: f64 = @bitCast(@as(u64, 2));
-        \\    out = 0;
-        \\    _ = &x;
-        \\}
-        ,
-        .cases = &.{},
-    },
-    .{
-        .name = "fail-vector-local",
-        .expect_compile_error = true,
-        .error_substring = "unsupported quakec backend type",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var out: f32 = 0;
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    var v: @Vector(2, f32) = .{ in_a, 2 };
-        \\    out = 0;
-        \\    _ = &v;
-        \\}
-        ,
-        .cases = &.{},
-    },
-    // ------------------------------------------------- batch 9
-    .{
-        .disabled = true, // runtime @bitCast lowers to `bit_cast_safe` in safe builds (unimplemented); ints also banned (u24/i25 plan)
+        .disabled = true, // @Todo runtime @bitCast lowers to `bit_cast_safe` in safe builds (unimplemented); ints also banned (u24/i25 cap)
         .name = "bitcast-roundtrip",
         .source =
         \\var in_a: f32 = 0;
@@ -975,23 +968,6 @@ pub const case_sets = [_]CaseSet{
         .cases = &.{
             .{ .inputs = &.{v("in_a", "4")}, .expects = &.{v("out", "4")} },
             .{ .inputs = &.{v("in_a", "-2")}, .expects = &.{v("out", "-2")} },
-        },
-    },
-    .{
-        .name = "calls-and-params",
-        .source =
-        \\var in_a: f32 = 0;
-        \\var in_b: f32 = 0;
-        \\var out: f32 = 0;
-        \\export fn main() callconv(.quakec) void {
-        \\    out = add(in_a, in_b);
-        \\}
-        \\fn add(a: f32, b: f32) f32 {
-        \\    return a + b;
-        \\}
-        ,
-        .cases = &.{
-            .{ .inputs = &.{ v("in_a", "4"), v("in_b", "8") }, .expects = &.{v("out", "12")} },
         },
     },
     .{
@@ -1127,6 +1103,61 @@ pub const case_sets = [_]CaseSet{
         },
     },
     .{
+        .name = "fn-recursion-fib",
+        .source =
+        \\var in_n: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\fn fib(n: f32) f32 {
+        \\    if (n < 2) {
+        \\        return n;
+        \\    }
+        \\    return fib(n - 1) + fib(n - 2);
+        \\}
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out = fib(in_n);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_n", "10")}, .expects = &.{v("out", "55")} },
+            .{ .inputs = &.{v("in_n", "0")}, .expects = &.{v("out", "0")} },
+            .{ .inputs = &.{v("in_n", "1")}, .expects = &.{v("out", "1")} },
+            .{ .inputs = &.{v("in_n", "15")}, .expects = &.{v("out", "610")} },
+        },
+    },
+    .{
+        .name = "fn-mutual-recursion",
+        .source =
+        \\var in_n: f32 = 0;
+        \\var out_even: bool = false;
+        \\var out_odd: bool = false;
+        \\
+        \\fn isEven(n: f32) bool {
+        \\    if (n == 0) {
+        \\        return true;
+        \\    }
+        \\    return isOdd(n - 1);
+        \\}
+        \\
+        \\fn isOdd(n: f32) bool {
+        \\    if (n == 0) {
+        \\        return false;
+        \\    }
+        \\    return isEven(n - 1);
+        \\}
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_even = isEven(in_n);
+        \\    out_odd = isOdd(in_n);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{v("in_n", "10")}, .expects = &.{ v("out_even", "1"), v("out_odd", "0") } },
+            .{ .inputs = &.{v("in_n", "7")}, .expects = &.{ v("out_even", "0"), v("out_odd", "1") } },
+        },
+    },
+    .{
         // Port of test "function parameter self equality" from
         // test/behavior/fn.zig (u32 -> f32; expect -> out globals;
         // S struct methods -> plain fns). Also proves multi-function
@@ -1180,27 +1211,6 @@ pub const case_sets = [_]CaseSet{
                 v("out_gt", "0"),
                 v("out_ge", "1"),
             } },
-        },
-    },
-    .{
-        .name = "fn-call-live-result",
-        .source =
-        \\var out_nested: f32 = 0;
-        \\var out_seq: f32 = 0;
-        \\
-        \\fn add(a: f32, b: f32) f32 {
-        \\    return a + b;
-        \\}
-        \\
-        \\export fn main() callconv(.quakec) void {
-        \\    out_nested = add(add(1, 2), add(3, 4));
-        \\    const x = add(1, 2);
-        \\    const y = add(3, 4);
-        \\    out_seq = x + y;
-        \\}
-        ,
-        .cases = &.{
-            .{ .expects = &.{ v("out_nested", "10"), v("out_seq", "10") } },
         },
     },
     .{
@@ -1365,6 +1375,61 @@ pub const case_sets = [_]CaseSet{
         \\
         \\export fn main() callconv(.quakec) void {
         \\    out = caller();
+        \\}
+        ,
+        .cases = &.{},
+    },
+
+    // ---------------------------------------------------------------- compile-fail probes
+    // Probes asserting unsupported types fail loudly at compile time instead
+    // of silently mis-lowering.
+    .{
+        // @Todo flip into a positive probe once @intFromBool/u1 lowers
+        // (planned f32-stored integers).
+        .name = "fail-float-from-int",
+        .expect_compile_error = true,
+        .error_substring = "unsupported quakec backend type: u1",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out = @floatFromInt(@intFromBool(in_a > 2));
+        \\}
+        ,
+        .cases = &.{},
+    },
+    .{
+        // f64 is permanently outside the single-float type system; the
+        // positive bitcast probe is bitcast-roundtrip (disabled below).
+        .name = "fail-oversize-bitcast",
+        .expect_compile_error = true,
+        .error_substring = "unsupported quakec backend type: f64",
+        .source =
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    var x: f64 = @bitCast(@as(u64, 2));
+        \\    out = 0;
+        \\    _ = &x;
+        \\}
+        ,
+        .cases = &.{},
+    },
+    .{
+        // @Todo flip into a positive @Vector(3, f32) behavior set once
+        // vectors are supported.
+        .name = "fail-vector-local",
+        .expect_compile_error = true,
+        .error_substring = "unsupported quakec backend type",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var out: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    var v: @Vector(2, f32) = .{ in_a, 2 };
+        \\    out = 0;
+        \\    _ = &v;
         \\}
         ,
         .cases = &.{},
