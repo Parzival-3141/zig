@@ -469,9 +469,11 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
             .call_always_tail => return cg.fail("tail calls are unsupported", .{}),
             .call, .call_never_inline, .call_never_tail => {
                 const call = air.unwrapCall(inst_idx);
+                // call instruction operand liveness is special and requires iterating a BigTomb
+                var operand_dies = cg.liveness.iterateBigTomb(inst_idx);
 
                 const operand = try cg.resolveOperand(call.callee);
-                if (liveness.operandDies(inst_idx, 0)) try cg.killValue(call.callee);
+                if (operand_dies.feed()) try cg.killValue(call.callee);
 
                 // @Cleanup prefer one way to get the necessary function info
                 const func_idx: InternPool.Nav.Index = switch (operand) {
@@ -487,18 +489,6 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                     // into the progs.dat function table.
                     else => return cg.fail("@Incomplete function pointers", .{}),
                 };
-
-                const callee_ty = air.typeOf(call.callee, ip);
-                const fn_ty = switch (callee_ty.zigTypeTag(zcu)) {
-                    .@"fn" => callee_ty,
-                    .pointer => callee_ty.childType(zcu),
-                    else => unreachable,
-                };
-                const return_ty = fn_ty.fnReturnType(zcu);
-                const result_slot: ?u32 = if (!liveness.isUnused(inst_idx) and return_ty.hasRuntimeBits(zcu))
-                    try cg.frameAllocLiveValue(inst_idx, try cg.getQCType(return_ty), .temp)
-                else
-                    null;
 
                 // ignore non-runtime args
                 var runtime_args: std.ArrayList(Air.Inst.Ref) = try .initCapacity(zcu.gpa, call.args.len);
@@ -530,6 +520,10 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                     });
                 }
 
+                for (call.args) |arg_ref| {
+                    if (operand_dies.feed()) try cg.killValue(arg_ref);
+                }
+
                 // if the function is comptime known, pass its Nav
                 // @Incomplete if it's a function pointer, just pass the register
                 cg.statements.appendAssumeCapacity(.{
@@ -537,11 +531,19 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                     .args = .{ .{ .func = func_idx }, .void, .void },
                 });
 
-                // store the return value in the function's frame
-                if (result_slot) |slot| {
+                const callee_ty = air.typeOf(call.callee, ip);
+                const fn_ty = switch (callee_ty.zigTypeTag(zcu)) {
+                    .@"fn" => callee_ty,
+                    .pointer => callee_ty.childType(zcu),
+                    else => unreachable,
+                };
+                const return_ty = fn_ty.fnReturnType(zcu);
+                if (!liveness.isUnused(inst_idx) and return_ty.hasRuntimeBits(zcu)) {
+                    // store the return value in the function's frame
+                    const return_slot = try cg.frameAllocLiveValue(inst_idx, try cg.getQCType(return_ty), .temp);
                     cg.statements.appendAssumeCapacity(.{
                         .op = .store_f,
-                        .args = .{ .{ .special = .@"return" }, .{ .local = slot }, .void },
+                        .args = .{ .{ .special = .@"return" }, .{ .local = return_slot }, .void },
                     });
                 }
             },
