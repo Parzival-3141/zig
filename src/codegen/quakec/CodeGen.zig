@@ -420,7 +420,6 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                     .result_slot = block_result_slot,
                 });
                 try cg.genBody(block.body);
-                const block_end = cg.statements.items.len;
 
                 for (cg.liveness.getBlock(inst_idx).deaths) |dead| {
                     // most of these should have already been killed,
@@ -428,6 +427,20 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                     try cg.killValue(dead.toRef());
                 }
 
+                // omit jump to block end if it's the last statement in the block
+                omit_last_goto: {
+                    const last = cg.statements.lastPtr() orelse break :omit_last_goto;
+                    if (last.op == .goto and last.args[0].jump_to_stmt == 0) {
+                        const block_data = cg.blocks.getPtr(inst_idx).?;
+                        const fixup_idx = block_data.fixups.last() orelse break :omit_last_goto;
+                        if (&cg.statements.items[fixup_idx] == last) {
+                            _ = cg.statements.pop();
+                            _ = block_data.fixups.pop();
+                        }
+                    }
+                }
+
+                const block_end = cg.statements.items.len;
                 cg.applyBlockJumpFixups(inst_idx, @intCast(block_end));
             },
             .br => {
@@ -444,8 +457,6 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                 if (liveness.operandDies(inst_idx, 0)) try cg.killValue(br.operand);
 
                 // emit jump to block end
-                // @Todo omit jump if next statement is the block end,
-                // e.g. we're the second branch in an if-else
                 try cg.emitBlockJump(block);
             },
             .loop => {
