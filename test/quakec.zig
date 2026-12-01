@@ -1445,12 +1445,12 @@ pub fn addQuakeCTests(
         test_filters: []const []const u8,
     },
 ) void {
-    if (opts.dev_env != .quakec) {
-        step.dependOn(&b.addFail("test-quakec requires the compiler under testing to have the QuakeC backend enabled (-Ddev=quakec)").step);
+    if (!(opts.dev_env == .full or opts.dev_env == .quakec)) {
+        step.dependOn(&b.addFail("the compiler under testing must have the QuakeC backend enabled").step);
         return;
     }
     if (!@import("tests.zig").isNative(&opts.compiler_exe.root_module.resolved_target.?, &b.graph.host.result)) {
-        step.dependOn(&b.addFail("test-quakec requires the compiler under testing to be built for the host target").step);
+        step.dependOn(&b.addFail("the compiler under testing must be built for the host target").step);
         return;
     }
 

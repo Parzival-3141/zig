@@ -826,7 +826,9 @@ pub fn build(b: *std.Build) !void {
         .dev_env = dev_env,
         .test_filters = test_filters,
     });
-    if (dev_env == .quakec) test_step.dependOn(test_quakec_step);
+    if (dev_env == .full or dev_env == .quakec) {
+        test_step.dependOn(test_quakec_step);
+    }
 }
 
 fn addWasiUpdateStep(b: *std.Build, version: [:0]const u8) !void {
