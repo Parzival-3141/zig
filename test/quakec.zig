@@ -423,6 +423,82 @@ pub const case_sets = [_]CaseSet{
     // @Todo test/behavior/if.zig:"if value shouldn't be load-elided if used later (optionals)"
     // @Todo test/behavior/if.zig:"const result loc, runtime if cond, else unreachable" - needs enums.
 
+    .{
+        // Regression test for block-merge liveness. select() is the repro shape: the
+        // outer cond_br's then body holds a nested cond_br whose prongs return,
+        // and the fall-through re-reads both inputs, so values killed inside
+        // one prong must survive the restore replay for the sibling path and
+        // be reclaimed by the enclosing block's death list at the merge.
+        // merge_temps() adds the slot-recycling half: t is created before the
+        // blocks and last used inside the inner then prong, so its slot must
+        // be free for the trailing statement's temps after the block-deaths
+        // kill runs.
+        .name = "branch-merge-liveness",
+        .source =
+        \\var in_a: f32 = 0;
+        \\var in_b: f32 = 0;
+        \\var in_c: f32 = 0;
+        \\var out_select: f32 = 0;
+        \\var out_left: f32 = 0;
+        \\var out_right: f32 = 0;
+        \\
+        \\fn select(x: f32, y: f32) f32 {
+        \\    if ((x < 0) != (y < 0))
+        \\        return if (x < 0) x else y;
+        \\    return if (x < y) x else y;
+        \\}
+        \\
+        \\fn merge_temps(x: f32, y: f32, c: f32) void {
+        \\    const t = y * c;
+        \\    if (x < y) {
+        \\        if (y < c) {
+        \\            out_left = t + 1;
+        \\        } else {
+        \\            out_right = c * 3;
+        \\        }
+        \\        out_left = out_left + x;
+        \\    }
+        \\}
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_select = select(in_a, in_b);
+        \\    merge_temps(in_a, in_b, in_c);
+        \\}
+        ,
+        .cases = &.{
+            // signs differ -> nested select prongs; then y < c false -> else prong of inner.
+            .{ .inputs = &.{ v("in_a", "-2"), v("in_b", "5"), v("in_c", "3") }, .expects = &.{
+                v("out_select", "-2"),
+                v("out_left", "-2"),
+                v("out_right", "9"),
+            } },
+            // both positive -> fall-through select; inner else prong.
+            .{ .inputs = &.{ v("in_a", "1"), v("in_b", "7"), v("in_c", "4") }, .expects = &.{
+                v("out_select", "1"),
+                v("out_left", "1"),
+                v("out_right", "12"),
+            } },
+            // inner then prong: t's slot reclaimed at the block end, reused by the trailing temps.
+            .{ .inputs = &.{ v("in_a", "1"), v("in_b", "7"), v("in_c", "20") }, .expects = &.{
+                v("out_select", "1"),
+                v("out_left", "142"),
+                v("out_right", "0"),
+            } },
+            // both negative, x > y -> select takes y; outer if false -> block body skipped entirely.
+            .{ .inputs = &.{ v("in_a", "-4"), v("in_b", "-9"), v("in_c", "2") }, .expects = &.{
+                v("out_select", "-9"),
+                v("out_left", "0"),
+                v("out_right", "0"),
+            } },
+            // signs differ, x positive -> select returns y; outer if false again.
+            .{ .inputs = &.{ v("in_a", "3"), v("in_b", "-6"), v("in_c", "9") }, .expects = &.{
+                v("out_select", "-6"),
+                v("out_left", "0"),
+                v("out_right", "0"),
+            } },
+        },
+    },
+
     // ---------------------------------------------------------------- globals
     // File-scope global (nav) storage: dat init values, assignment and
     // roundtrip; port of the applicable test from test/behavior/basic.zig.

@@ -386,6 +386,12 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                 try cg.genBody(block.body);
                 const block_end = cg.statements.items.len;
 
+                for (cg.liveness.getBlock(inst_idx).deaths) |dead| {
+                    // most of these should have already been killed,
+                    // but there may be some stragglers.
+                    try cg.killValue(dead.toRef());
+                }
+
                 cg.applyBlockJumpFixups(inst_idx, @intCast(block_end));
             },
             .br => {
@@ -446,25 +452,25 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
 
                 const liveness_cond_br = liveness.getCondBr(inst_idx);
 
-                log.debug("then_deaths:", .{});
+                log.debug("<<<<<<<< then_deaths", .{});
                 for (liveness_cond_br.then_deaths) |dead_inst| try cg.killValue(dead_inst.toRef());
-                log.debug("end_then_deaths", .{});
+                log.debug(">>>>>>>> then_deaths_end", .{});
                 try cg.genBody(cond_br.then_body); // .br instruction in the body will handle jumping past the other branch
                 // fixup the jump offset
                 cg.statements.items[ifnot_idx].args[1].jump_to_stmt = @intCast(cg.statements.items.len);
 
                 try cg.restoreLiveValues(undo_start);
-                cg.branch_undo_stack.shrinkRetainingCapacity(undo_start);
-                cg.branch_depth -= 1;
 
-                log.debug("else_deaths:", .{});
+                log.debug("<<<<<<<< else_deaths", .{});
                 for (liveness_cond_br.else_deaths) |dead_inst| try cg.killValue(dead_inst.toRef());
-                log.debug("end_else_deaths", .{});
+                log.debug(">>>>>>>> else_deaths_end ", .{});
                 try cg.genBody(cond_br.else_body);
 
-                // We may still be inside an outer branch, meaning the else body also appended to the undo stack,
-                // so we need to discard those undos too.
-                cg.branch_undo_stack.shrinkRetainingCapacity(undo_start);
+                cg.branch_depth -= 1;
+                if (cg.branch_depth > 0)
+                    try cg.restoreLiveValues(undo_start)
+                else
+                    cg.branch_undo_stack.shrinkRetainingCapacity(undo_start);
             },
             .call_always_tail => return cg.fail("tail calls are unsupported", .{}),
             .call, .call_never_inline, .call_never_tail => {
