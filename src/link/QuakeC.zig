@@ -75,6 +75,7 @@ const log = std.log.scoped(.link);
 const QuakeC = @This();
 const Path = std.Build.Cache.Path;
 const Zcu = @import("../Zcu.zig");
+const Module = @import("../Module.zig");
 const InternPool = @import("../InternPool.zig");
 const Alignment = InternPool.Alignment;
 const Compilation = @import("../Compilation.zig");
@@ -344,15 +345,17 @@ pub fn flush(
     defer sub_prog_node.end();
 
     writeDatFile(self, arena) catch |err| switch (err) {
-        error.OutOfMemory => |oom| return oom,
+        error.OutOfMemory, error.AlreadyReported => |err2| return err2,
         else => |err2| return diags.fail("failed to flush: {t}", .{err2}),
     };
 }
 
 fn writeDatFile(self: *QuakeC, arena: Allocator) !void {
-    const zcu = self.base.comp.zcu.?;
+    const comp = self.base.comp;
+    const zcu = comp.zcu.?;
     const ip = &zcu.intern_pool;
-    const io = self.base.comp.io;
+    const io = comp.io;
+    const diags = &comp.link_diags;
 
     const num_globals = self.immediates.count() + self.locals.items.len + self.globals.count() + self.funcs.count();
 
@@ -373,6 +376,61 @@ fn writeDatFile(self: *QuakeC, arena: Allocator) !void {
     strings.appendAssumeCapacity(0);
 
     var immediate_string_idx: ?u32 = null;
+
+    // create lookup table for quakec_rt functions
+    // @Todo garbage-collect unused quakec_rt functions to reduce binary bloat
+    var rt_funcs: std.enums.EnumArray(Mir.RtFunc, InternPool.Nav.Index) = .initUndefined();
+    {
+        const quakec_rt_mod = zcu.root_mod.deps.get("quakec_rt") orelse
+            return diags.fail("missing quakec_rt module", .{});
+
+        var alive_exports: std.ArrayList(Zcu.Export.Index) = .empty;
+        defer alive_exports.deinit(zcu.gpa);
+        {
+            const S = struct {
+                fn checkNav(export_idx: Zcu.Export.Index, zcu_: *Zcu, ip_: *const InternPool, mod: *const Module) bool {
+                    const exp = export_idx.ptr(zcu_);
+                    switch (exp.exported) {
+                        .nav => {},
+                        .uav => return false,
+                    }
+                    const nav_idx = exp.exported.nav;
+                    if (zcu_.navFileScope(nav_idx).mod != mod) return false;
+                    const nav = ip_.getNav(nav_idx);
+                    if (nav.resolved.?.type.unwrap(ip_).getTag(ip_) != .type_function) return false;
+
+                    return true;
+                }
+            };
+
+            try alive_exports.ensureUnusedCapacity(zcu.gpa, zcu.single_exports.count());
+            for (zcu.single_exports.values()) |export_idx| {
+                if (!S.checkNav(export_idx, zcu, ip, quakec_rt_mod)) continue;
+                alive_exports.appendAssumeCapacity(export_idx);
+            }
+
+            for (zcu.multi_exports.values()) |info| {
+                try alive_exports.ensureUnusedCapacity(zcu.gpa, info.len);
+                for (0..info.len) |off| {
+                    const export_idx: Zcu.Export.Index = @fromBackingInt(@intCast(info.index + off));
+                    if (!S.checkNav(export_idx, zcu, ip, quakec_rt_mod)) continue;
+                    alive_exports.appendAssumeCapacity(export_idx);
+                }
+            }
+        }
+
+        var it = rt_funcs.iterator();
+        while (it.next()) |entry| {
+            // @Performance remove alive_exports entries when they've been matched
+            match: for (alive_exports.items) |export_idx| {
+                const exp = export_idx.ptr(zcu);
+                if (exp.opts.name.eqlSlice(@tagName(entry.key), ip)) {
+                    entry.value.* = exp.exported.nav;
+                    break :match;
+                }
+            } else return diags.fail("quakec_rt function '{t}' not found", .{entry.key});
+        }
+    }
 
     // allocate global registers
     const GlobalKey = union(enum) {
@@ -521,6 +579,7 @@ fn writeDatFile(self: *QuakeC, arena: Allocator) !void {
                     .global => |global| @intCast(allocated_globals.get(.{ .global = global }).?),
                     .func => |func_nav| @intCast(allocated_globals.get(.{ .func = func_nav }).?),
                     .special => |offset| @intCast(@backingInt(offset)),
+                    .rt_func => |rt_func| @intCast(allocated_globals.get(.{ .func = rt_funcs.get(rt_func) }).?),
                 };
             }
             statements.appendAssumeCapacity(result);

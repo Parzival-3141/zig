@@ -38,7 +38,13 @@ pub const Statement = struct {
         immediate: Value,
         special: qcvm.SpecialRegisterOffset,
         func: InternPool.Nav.Index,
+        rt_func: RtFunc,
     };
+};
+
+pub const RtFunc = enum {
+    min_f,
+    max_f,
 };
 
 pub const ValueType = qcvm.ValueType;

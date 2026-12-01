@@ -1940,6 +1940,51 @@ pub fn create(gpa: Allocator, arena: Allocator, io: Io, diag: *CreateDiagnostic,
             try options.root_mod.deps.putNoClobber(arena, "zigc", zigc_mod);
         }
 
+        // Always compile into Zcu since the QuakeC
+        // linker does not support linking object files.
+        const quakec_rt_strat: RtStrat = s: {
+            if (options.skip_linker_dependencies) break :s .none;
+            const want = target.cpu.arch == .quakec;
+            if (!want) break :s .none;
+            if (!have_zcu) break :s .none;
+            break :s .zcu;
+        };
+
+        if (quakec_rt_strat == .zcu) {
+            const quakec_rt_mod = Module.create(arena, .{
+                .paths = .{
+                    .root = .zig_lib_root,
+                    .root_src_path = "quakec_rt.zig",
+                },
+                .fully_qualified_name = "quakec_rt",
+                .cc_argv = &.{},
+                .inherited = .{
+                    .stack_check = false,
+                    .stack_protector = 0,
+                    .no_builtin = true,
+                },
+                .global = options.config,
+                .parent = options.root_mod,
+            }) catch |err| switch (err) {
+                error.OutOfMemory => |e| return e,
+                // None of these are possible because the configuration matches the root module
+                // which already passed these checks.
+                error.ValgrindUnsupportedOnTarget => unreachable,
+                error.TargetRequiresSingleThreaded => unreachable,
+                error.BackendRequiresSingleThreaded => unreachable,
+                error.TargetRequiresPic => unreachable,
+                error.PieRequiresPic => unreachable,
+                error.DynamicLinkingRequiresPic => unreachable,
+                error.TargetHasNoRedZone => unreachable,
+                error.PatchableFunctionEntryUnsupportedByBackend => unreachable,
+                // These are not possible because are explicitly *not* requesting these things.
+                error.StackCheckUnsupportedByTarget => unreachable,
+                error.StackProtectorUnsupportedByTarget => unreachable,
+                error.StackProtectorUnavailableWithoutLibC => unreachable,
+            };
+            try options.root_mod.deps.putNoClobber(arena, "quakec_rt", quakec_rt_mod);
+        }
+
         if (options.verbose_llvm_cpu_features) {
             if (options.root_mod.resolved_target.llvm_cpu_features) |cf| {
                 const stderr = try io.lockStderr(&.{}, null);
@@ -2953,6 +2998,11 @@ pub fn update(comp: *Compilation, main_progress_node: std.Progress.Node) UpdateE
 
         if (zcu.root_mod.deps.get("zigc")) |zigc_mod| {
             zcu.analysis_roots_buffer[zcu.analysis_roots_len] = zigc_mod;
+            zcu.analysis_roots_len += 1;
+        }
+
+        if (zcu.root_mod.deps.get("quakec_rt")) |quakec_rt_mod| {
+            zcu.analysis_roots_buffer[zcu.analysis_roots_len] = quakec_rt_mod;
             zcu.analysis_roots_len += 1;
         }
     }

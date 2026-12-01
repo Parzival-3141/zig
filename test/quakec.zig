@@ -628,6 +628,123 @@ pub const case_sets = [_]CaseSet{
     // @Todo test/behavior/floatop.zig:"cmp f32" - edges-array half; the two runtime blocks ported above.
     // @Todo test/behavior/nan.zig:"nan memory equality" - needs int<->float @bitCast (bit_cast_safe) and byte comparisons.
 
+    .{
+        // Port of test "@max" from test/behavior/maximum_minimum.zig
+        // (i32 case dropped; std.math.nan -> input global).
+        .name = "max-float",
+        .source =
+        \\var in_y: f32 = 0;
+        \\var in_nan: f32 = 0;
+        \\var out_lit: f32 = 0;
+        \\var out_nan_left: f32 = 0;
+        \\var out_nan_right: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_lit = @max(3.2, in_y);
+        \\    out_nan_left = @max(in_nan, in_y);
+        \\    out_nan_right = @max(in_y, in_nan);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_y", "0.68"), v("in_nan", "nan") }, .expects = &.{
+                v("out_lit", "3.2"),
+                v("out_nan_left", "0.68"),
+                v("out_nan_right", "0.68"),
+            } },
+        },
+    },
+    .{
+        // Port of test "@min" from test/behavior/maximum_minimum.zig
+        // (i32 case dropped; std.math.nan -> input global).
+        .name = "min-float",
+        .source =
+        \\var in_y: f32 = 0;
+        \\var in_nan: f32 = 0;
+        \\var out_lit: f32 = 0;
+        \\var out_nan_left: f32 = 0;
+        \\var out_nan_right: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_lit = @min(3.2, in_y);
+        \\    out_nan_left = @min(in_nan, in_y);
+        \\    out_nan_right = @min(in_y, in_nan);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_y", "0.68"), v("in_nan", "nan") }, .expects = &.{
+                v("out_lit", "0.68"),
+                v("out_nan_left", "0.68"),
+                v("out_nan_right", "0.68"),
+            } },
+        },
+    },
+    .{
+        // Port of test "@min/max for floats" from
+        // test/behavior/maximum_minimum.zig, f32 slice only (other widths
+        // unimplemented); std.math.nan -> input global.
+        .name = "minmax-arg-order",
+        .source =
+        \\var in_x: f32 = 0;
+        \\var in_y: f32 = 0;
+        \\var out_min1: f32 = 0;
+        \\var out_min2: f32 = 0;
+        \\var out_max1: f32 = 0;
+        \\var out_max2: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_min1 = @min(in_x, in_y);
+        \\    out_min2 = @min(in_y, in_x);
+        \\    out_max1 = @max(in_x, in_y);
+        \\    out_max2 = @max(in_y, in_x);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_x", "-3.14"), v("in_y", "5.27") }, .expects = &.{
+                v("out_min1", "-3.14"),
+                v("out_min2", "-3.14"),
+                v("out_max1", "5.27"),
+                v("out_max2", "5.27"),
+            } },
+        },
+    },
+    .{
+        // Port of test "@min/@max more than two arguments" from
+        // test/behavior/maximum_minimum.zig (u32 -> f32; consts -> inputs).
+        .name = "minmax-three-args",
+        .source =
+        \\var in_x: f32 = 0;
+        \\var in_y: f32 = 0;
+        \\var in_z: f32 = 0;
+        \\var out_min: f32 = 0;
+        \\var out_max: f32 = 0;
+        \\
+        \\export fn main() callconv(.quakec) void {
+        \\    out_min = @min(in_x, in_y, in_z);
+        \\    out_max = @max(in_x, in_y, in_z);
+        \\}
+        ,
+        .cases = &.{
+            .{ .inputs = &.{ v("in_x", "30"), v("in_y", "10"), v("in_z", "20") }, .expects = &.{
+                v("out_min", "10"),
+                v("out_max", "30"),
+            } },
+        },
+    },
+
+    // @Note the remaining runtime cases are blocked on unimplemented lowering:
+    // the vector tests need @Vector(3, f32), and the signed/unsigned integer
+    // tests use widths beyond u24/i25 (i32/u31/u32) that will need
+    // re-derivation rather than direct porting.
+    // @Todo test/behavior/maximum_minimum.zig:"@max on vectors"
+    // @Todo test/behavior/maximum_minimum.zig:"@min for vectors"
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max more than two vector arguments"
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max notices vector bounds" - also needs u16/u64/u32 widths.
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max notices bounds from vector types" - also needs u16/u32/u8 widths.
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max notices bounds from vector types when element of comptime-known vector is undef" - also needs u32/u16 widths.
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max with runtime vectors of signed and unsigned integers of same size" - also needs i32/u32 widths.
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max of signed and unsigned runtime integers" - i32/u31 widths.
+    // @Todo test/behavior/maximum_minimum.zig:"@min/@max with runtime signed and unsigned integers of same size" - i32/u32 widths.
+
     // ------------------------------------------------- kept-migrated sets
     // Sets kept from the original qcrun migration
     .{

@@ -319,6 +319,42 @@ fn genBody(cg: *CodeGen, body: []const Air.Inst.Index) !void {
                     .args = .{ a, b, .{ .local = slot } },
                 });
             },
+            .min, .max => |op| {
+                const bin_op = air_data[@backingInt(inst_idx)].bin_op;
+
+                const a = try cg.resolveOperand(bin_op.lhs);
+                const b = try cg.resolveOperand(bin_op.rhs);
+
+                if (liveness.operandDies(inst_idx, 0)) try cg.killValue(bin_op.lhs);
+                if (liveness.operandDies(inst_idx, 1)) try cg.killValue(bin_op.rhs);
+
+                // emit quakec_rt min_f/max_f call
+                try cg.statements.ensureUnusedCapacity(zcu.gpa, 4);
+                cg.statements.appendAssumeCapacity(.{
+                    .op = .store_f,
+                    .args = .{ a, .{ .special = .arg0 }, .void },
+                });
+                cg.statements.appendAssumeCapacity(.{
+                    .op = .store_f,
+                    .args = .{ b, .{ .special = .arg1 }, .void },
+                });
+
+                const result_slot = try cg.frameAllocLiveValue(inst_idx, .float, .temp);
+                cg.statements.appendAssumeCapacity(.{
+                    .op = .call2,
+                    .args = .{ .{ .rt_func = switch (op) {
+                        .min => .min_f,
+                        .max => .max_f,
+                        else => unreachable,
+                    } }, .void, .void },
+                });
+
+                // store the return value in the function's frame
+                cg.statements.appendAssumeCapacity(.{
+                    .op = .store_f,
+                    .args = .{ .{ .special = .@"return" }, .{ .local = result_slot }, .void },
+                });
+            },
             .not => {
                 const ty_op = air_data[@backingInt(inst_idx)].ty_op;
                 if (ty_op.ty.toIntern() != .bool_type) return cg.fail("bitwise not is unsupported", .{});
